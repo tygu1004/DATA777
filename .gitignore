@@ -1,0 +1,16 @@
+/data777
+/devdata/
+/.venv/
+/.pytest_cache/
+__pycache__/
+*.pyc
+*.egg-info/
+/dist/
+/build/
+/web/node_modules/
+/web/dist/
+/web/tsconfig.tsbuildinfo
+/src/data777/webdist/*
+!/src/data777/webdist/index.html
+.claude/
+.omc/

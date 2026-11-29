@@ -1,0 +1,45 @@
+[project]
+name = "data777"
+version = "0.2.0"
+description = "Open-source multimodal ML dataset curation & visualization powered by Lance, DuckDB, and WebGPU"
+requires-python = ">=3.11"
+license = { text = "Apache-2.0" }
+dependencies = [
+    "pylance>=0.20.0",
+    "duckdb>=1.1.0",
+    "pyarrow>=16.0.0",
+    "fastapi>=0.115.0",
+    "uvicorn>=0.30.0",
+    "pydantic>=2.7.0",
+    "pillow>=10.3.0",
+    "requests>=2.31.0",
+    "pyyaml>=6.0.0",
+    "boto3>=1.34.0",
+    "numpy>=1.26.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+    "httpx>=0.27.0",
+]
+hf = [
+    "datasets>=2.19.0",
+]
+torch = [
+    "torch>=2.2.0",
+    "torchvision>=0.17.0",
+]
+
+[project.scripts]
+data777 = "data777.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/data777"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

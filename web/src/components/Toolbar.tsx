@@ -5,6 +5,7 @@ import {
   EyeOff,
   Grid2X2,
   Grid3X3,
+  Layers,
   LayoutGrid,
   Loader2,
   Plus,
@@ -16,7 +17,7 @@ import {
   X,
 } from "lucide-react";
 import { useState } from "react";
-import type { TagCount } from "../types";
+import type { SliceCount, TagCount } from "../types";
 
 export type GridSize = "small" | "medium" | "large";
 
@@ -38,6 +39,9 @@ interface Props {
   onOpenOperators?: () => void;
   showEmbeddings?: boolean;
   onToggleEmbeddings?: () => void;
+  slices?: SliceCount[];
+  activeSlice?: string;
+  onSliceChange?: (slice: string) => void;
 }
 
 export default function Toolbar({
@@ -58,6 +62,9 @@ export default function Toolbar({
   onOpenOperators,
   showEmbeddings = false,
   onToggleEmbeddings,
+  slices = [],
+  activeSlice = "",
+  onSliceChange,
 }: Props) {
   const [tag, setTag] = useState("");
   const hasSelection = allMatching || selectedCount > 0;
@@ -188,6 +195,28 @@ export default function Toolbar({
 
       {/* Right: Grid Size & View Controls */}
       <div className="flex items-center gap-2">
+        {/* FiftyOne-Style Multi-Sensor Slice Selector */}
+        {slices.length > 0 && onSliceChange && (
+          <div className="flex items-center gap-1.5 rounded-lg border border-cyan-500/30 bg-cyan-950/30 px-2.5 py-1 text-xs">
+            <Layers className="h-3.5 w-3.5 text-cyan-400 shrink-0" />
+            <span className="hidden lg:inline text-[11px] font-medium text-cyan-300">Slice:</span>
+            <select
+              value={activeSlice}
+              onChange={(e) => onSliceChange(e.target.value)}
+              className="bg-transparent font-mono text-xs text-cyan-100 focus:outline-none cursor-pointer"
+            >
+              <option value="" className="bg-slate-950 text-slate-200">
+                All Sensors
+              </option>
+              {slices.map((s) => (
+                <option key={s.slice} value={s.slice} className="bg-slate-950 text-slate-200">
+                  {s.slice} ({s.count})
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+
         {/* Operators Command Palette Button (Cmd+K) */}
         {onOpenOperators && (
           <button

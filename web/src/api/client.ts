@@ -8,6 +8,7 @@ import type {
   OperatorDef,
   Sample,
   Selection,
+  SliceCount,
   TagCount,
 } from "../types";
 
@@ -45,6 +46,15 @@ export function thumbnailUrl(id: number): string {
 
 export function previewUrl(id: number): string {
   return `/api/previews/${id}`;
+}
+
+export function rerunSampleUrl(id: number, minConfidence = 0): string {
+  const qs = minConfidence > 0 ? `?min_confidence=${minConfidence}` : "";
+  return `/api/rerun/sample/${id}.rrd${qs}`;
+}
+
+export function getSlices(): Promise<{ items: SliceCount[] }> {
+  return request("/api/slices");
 }
 
 export function getSchema(): Promise<{ fields: FieldDef[] }> {

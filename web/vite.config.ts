@@ -4,7 +4,11 @@ import { defineConfig } from "vite";
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  optimizeDeps: {
+    exclude: ["@rerun-io/web-viewer"],
+  },
   build: {
+    target: "esnext",
     outDir: "../src/data777/webdist",
     emptyOutDir: true,
   },

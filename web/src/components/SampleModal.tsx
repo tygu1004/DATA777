@@ -1,6 +1,7 @@
 import {
   ArrowLeft,
   ArrowRight,
+  Box,
   Check,
   CheckSquare,
   Copy,
@@ -19,6 +20,7 @@ import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { previewUrl } from "../api/client";
 import { CHUNK_SIZE } from "../hooks/useSamples";
 import type { Sample } from "../types";
+import RerunViewer from "./RerunViewer";
 
 interface Props {
   chunks: Map<number, Sample[]>;
@@ -63,6 +65,7 @@ export default function SampleModal({
   hiddenLabelFields,
 }: Props) {
   const [showLabels, setShowLabels] = useState(true);
+  const [viewMode, setViewMode] = useState<"auto" | "rerun" | "2d">("auto");
   const [newTag, setNewTag] = useState("");
   const [copied, setCopied] = useState(false);
 
@@ -71,6 +74,11 @@ export default function SampleModal({
     const chunkOffset = Math.floor(index / CHUNK_SIZE) * CHUNK_SIZE;
     return chunks.get(chunkOffset)?.[index - chunkOffset];
   }, [chunks, index]);
+
+  const is3DOrMultiSensor = Boolean(
+    sample && (sample.group_id > 0 || sample.media_type === "point_cloud" || sample.media_type === "rerun"),
+  );
+  const useRerun = viewMode === "rerun" || (viewMode === "auto" && is3DOrMultiSensor);
 
   const isSelected = sample ? selected.has(sample.id) : false;
 
@@ -173,18 +181,50 @@ export default function SampleModal({
 
           {/* Right: View Controls & Close */}
           <div className="flex items-center gap-2">
-            <button
-              onClick={() => setShowLabels((prev) => !prev)}
-              title={showLabels ? "Hide Labels" : "Show Labels"}
-              className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs transition-all ${
-                showLabels
-                  ? "border-indigo-500/40 bg-indigo-500/15 text-indigo-300"
-                  : "border-slate-800 bg-slate-900/60 text-slate-400 hover:text-slate-200"
-              }`}
-            >
-              {showLabels ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
-              <span className="hidden md:inline">{showLabels ? "Labels ON" : "Labels OFF"}</span>
-            </button>
+            {/* 3D Rerun / 2D Slice Switcher */}
+            {sample && (
+              <div className="flex items-center rounded-lg border border-slate-800 bg-slate-900/70 p-0.5 text-xs">
+                <button
+                  onClick={() => setViewMode("rerun")}
+                  title="Open 3D Multi-Sensor Scene in Rerun WebGPU Viewer"
+                  className={`flex items-center gap-1 rounded-md px-2 py-1 font-medium transition-all ${
+                    useRerun
+                      ? "bg-cyan-600 text-white shadow-sm"
+                      : "text-slate-400 hover:text-slate-200"
+                  }`}
+                >
+                  <Box className="h-3.5 w-3.5" />
+                  <span>3D Rerun</span>
+                </button>
+                <button
+                  onClick={() => setViewMode("2d")}
+                  title="2D Image / BEV Slice View"
+                  className={`flex items-center gap-1 rounded-md px-2 py-1 font-medium transition-all ${
+                    !useRerun
+                      ? "bg-indigo-600 text-white shadow-sm"
+                      : "text-slate-400 hover:text-slate-200"
+                  }`}
+                >
+                  <FileImage className="h-3.5 w-3.5" />
+                  <span>2D View</span>
+                </button>
+              </div>
+            )}
+
+            {!useRerun && (
+              <button
+                onClick={() => setShowLabels((prev) => !prev)}
+                title={showLabels ? "Hide Labels" : "Show Labels"}
+                className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs transition-all ${
+                  showLabels
+                    ? "border-indigo-500/40 bg-indigo-500/15 text-indigo-300"
+                    : "border-slate-800 bg-slate-900/60 text-slate-400 hover:text-slate-200"
+                }`}
+              >
+                {showLabels ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
+                <span className="hidden md:inline">{showLabels ? "Labels ON" : "Labels OFF"}</span>
+              </button>
+            )}
 
             <button
               onClick={onClose}
@@ -196,11 +236,13 @@ export default function SampleModal({
           </div>
         </div>
 
-        {/* Main Content Area (2-Column: Image Viewer + Inspector Sidebar) */}
+        {/* Main Content Area (2-Column: 3D Rerun / 2D Image Viewer + Inspector Sidebar) */}
         <div className="flex min-h-0 flex-1 flex-col lg:flex-row overflow-hidden">
-          {/* Left: Image Viewer with Label Overlays */}
-          <div className="relative flex min-h-[350px] flex-1 items-center justify-center bg-[#07080c] p-4 overflow-hidden">
-            {sample ? (
+          {/* Left: Rerun 3D WebGPU Viewer OR 2D Image Viewer */}
+          <div className={`relative flex min-h-[350px] flex-1 items-center justify-center bg-[#07080c] overflow-hidden ${useRerun ? "" : "p-4"}`}>
+            {sample && useRerun ? (
+              <RerunViewer sampleId={sample.id} minConfidence={minConfidence} />
+            ) : sample ? (
               <div className="relative flex max-h-full max-w-full items-center justify-center">
                 <img
                   src={previewUrl(sample.id)}
@@ -340,6 +382,14 @@ export default function SampleModal({
                     <span className="text-[10px] text-slate-500 uppercase block">Sample ID</span>
                     <span className="text-indigo-400 font-semibold">#{sample.id}</span>
                   </div>
+                  {sample.group_id > 0 && (
+                    <div className="rounded-lg bg-slate-950/60 p-2 border border-cyan-500/30">
+                      <span className="text-[10px] text-cyan-400 uppercase block">Scene Group / Slice</span>
+                      <span className="text-cyan-200 font-semibold">
+                        G#{sample.group_id} · {sample.slice || "root"} ({sample.t.toFixed(2)}s)
+                      </span>
+                    </div>
+                  )}
                   {sample.scalars &&
                     Object.entries(sample.scalars).map(([k, v]) => (
                       <div key={k} className="rounded-lg bg-slate-950/60 p-2 border border-slate-800/50">

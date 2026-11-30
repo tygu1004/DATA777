@@ -1,4 +1,4 @@
-"""Storage abstraction (Local FS & S3/RustFS) and Pillow-based thumbnail/preview cache."""
+"""Storage abstraction (Local FS & S3/RustFS), point-cloud loaders, and thumbnail/BEV cache."""
 
 from __future__ import annotations
 
@@ -8,11 +8,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterator, Protocol
 
-from PIL import Image, ImageOps
+import numpy as np
+from PIL import Image, ImageDraw, ImageOps
 
 IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp", ".tiff", ".tif"}
 VIDEO_EXTS = {".mp4", ".mov", ".webm", ".avi", ".mkv"}
-MEDIA_EXTS = IMAGE_EXTS | VIDEO_EXTS
+POINT_CLOUD_EXTS = {".ply", ".pcd", ".bin", ".npy", ".npz"}
+RERUN_EXTS = {".rrd"}
+MEDIA_EXTS = IMAGE_EXTS | VIDEO_EXTS | POINT_CLOUD_EXTS | RERUN_EXTS
 
 
 def classify_media(path: str) -> tuple[str, str] | None:
@@ -26,7 +29,86 @@ def classify_media(path: str) -> tuple[str, str] | None:
         return "image", fmt
     if ext in VIDEO_EXTS:
         return "video", ext.lstrip(".")
+    if ext in POINT_CLOUD_EXTS:
+        return "point_cloud", ext.lstrip(".")
+    if ext in RERUN_EXTS:
+        return "rerun", "rrd"
     return None
+
+
+def load_point_cloud_xyz(raw: bytes, fmt: str) -> np.ndarray:
+    """Loads 3D point cloud coordinates as an (N, 3) float32 array from .npy, .npz, .bin, .ply, or .pcd."""
+    fmt = fmt.lower().lstrip(".")
+    if fmt == "npy":
+        arr = np.load(io.BytesIO(raw))
+        return np.asarray(arr[:, :3], dtype=np.float32)
+    if fmt == "npz":
+        npz = np.load(io.BytesIO(raw))
+        first_key = list(npz.keys())[0]
+        return np.asarray(npz[first_key][:, :3], dtype=np.float32)
+    if fmt == "bin":
+        # Standard KITTI / Waymo / nuScenes float32 (x, y, z, intensity)
+        floats = np.frombuffer(raw, dtype=np.float32)
+        cols = 4 if len(floats) % 4 == 0 else (5 if len(floats) % 5 == 0 else 3)
+        return floats[: (len(floats) // cols) * cols].reshape(-1, cols)[:, :3]
+    if fmt in ("ply", "pcd"):
+        text = raw.decode("utf-8", errors="ignore").splitlines()
+        header_end = 0
+        for idx, line in enumerate(text):
+            s = line.strip().lower()
+            if s in ("end_header",) or s.startswith("data ascii"):
+                header_end = idx + 1
+                break
+        pts: list[list[float]] = []
+        for line in text[header_end:]:
+            parts = line.strip().split()
+            if len(parts) >= 3:
+                try:
+                    pts.append([float(parts[0]), float(parts[1]), float(parts[2])])
+                except ValueError:
+                    continue
+        return np.asarray(pts, dtype=np.float32) if pts else np.zeros((0, 3), dtype=np.float32)
+    return np.zeros((0, 3), dtype=np.float32)
+
+
+def render_bev_thumbnail(xyz: np.ndarray, size: int = 256) -> Image.Image:
+    """Renders a crisp Bird's-Eye-View (BEV) LiDAR radar image colored by height (Z)."""
+    img = Image.new("RGB", (size, size), (9, 12, 22))
+    draw = ImageDraw.Draw(img)
+    cx, cy = size // 2, size // 2
+
+    # Concentric range rings (15m, 30m, 45m) + crosshairs
+    for r_frac in (0.28, 0.56, 0.84):
+        r = int((size // 2) * r_frac)
+        draw.ellipse([cx - r, cy - r, cx + r, cy + r], outline=(24, 34, 56), width=1)
+    draw.line([(cx, 0), (cx, size)], fill=(20, 30, 48), width=1)
+    draw.line([(0, cy), (size, cy)], fill=(20, 30, 48), width=1)
+
+    if len(xyz) > 0:
+        span = max(float(np.percentile(np.abs(xyz[:, :2]), 98)), 10.0)
+        scale = (size * 0.44) / span
+        # X forward -> up (-y in image), Y left -> left (-x in image)
+        px = np.clip((cx - xyz[:, 1] * scale).astype(np.int32), 0, size - 1)
+        py = np.clip((cy - xyz[:, 0] * scale).astype(np.int32), 0, size - 1)
+
+        z = xyz[:, 2]
+        z_lo, z_hi = float(np.percentile(z, 5)), float(np.percentile(z, 95))
+        t = np.clip((z - z_lo) / max(z_hi - z_lo, 0.5), 0.0, 1.0)
+
+        arr = np.asarray(img).copy()
+        # Cyan -> Emerald -> Amber height colormap
+        r_col = (40 + 215 * t).astype(np.uint8)
+        g_col = (210 - 40 * np.abs(t - 0.5)).astype(np.uint8)
+        b_col = (245 * (1.0 - t * 0.85)).astype(np.uint8)
+        arr[py, px, 0] = r_col
+        arr[py, px, 1] = g_col
+        arr[py, px, 2] = b_col
+        img = Image.fromarray(arr)
+        draw = ImageDraw.Draw(img)
+
+    # Ego vehicle marker at center
+    draw.rectangle([cx - 3, cy - 5, cx + 3, cy + 5], fill=(99, 102, 241), outline=(224, 231, 255))
+    return img
 
 
 class StorageSource(Protocol):
@@ -125,7 +207,7 @@ def create_source(
 
 
 class ThumbnailGenerator:
-    """Generates and caches resized JPEG thumbnails/previews in sharded directories."""
+    """Generates and caches resized JPEG thumbnails/previews (including LiDAR BEV thumbnails)."""
 
     def __init__(self, cache_dir: str | Path, source: StorageSource, max_dim: int = 192, quality: int = 82):
         self.cache_dir = Path(cache_dir)
@@ -143,23 +225,32 @@ class ThumbnailGenerator:
         if target.exists():
             return target
 
-        raw = self.source.read_bytes(src_path)
-        with Image.open(io.BytesIO(raw)) as img:
-            img = ImageOps.exif_transpose(img)
-            if img.mode in ("RGBA", "LA") or (img.mode == "P" and "transparency" in img.info):
-                bg = Image.new("RGB", img.size, (15, 17, 26))
-                rgba = img.convert("RGBA")
-                bg.paste(rgba, mask=rgba.split()[3])
-                out = bg
-            else:
-                out = img.convert("RGB")
-            out.thumbnail((self.max_dim, self.max_dim), Image.Resampling.LANCZOS)
+        classified = classify_media(src_path)
+        media_type, fmt = classified if classified else ("image", "jpeg")
 
-            target.parent.mkdir(parents=True, exist_ok=True)
-            tmp = target.with_suffix(".tmp.jpg")
-            out.save(tmp, format="JPEG", quality=self.quality, optimize=True)
-            os.replace(tmp, target)
+        if media_type == "point_cloud":
+            raw = self.source.read_bytes(src_path)
+            xyz = load_point_cloud_xyz(raw, fmt)
+            out = render_bev_thumbnail(xyz, size=min(max(self.max_dim, 256), 640))
+        elif media_type == "rerun":
+            out = render_bev_thumbnail(np.zeros((0, 3), dtype=np.float32), size=256)
+        else:
+            raw = self.source.read_bytes(src_path)
+            with Image.open(io.BytesIO(raw)) as img:
+                img = ImageOps.exif_transpose(img)
+                if img.mode in ("RGBA", "LA") or (img.mode == "P" and "transparency" in img.info):
+                    bg = Image.new("RGB", img.size, (15, 17, 26))
+                    rgba = img.convert("RGBA")
+                    bg.paste(rgba, mask=rgba.split()[3])
+                    out = bg
+                else:
+                    out = img.convert("RGB")
+                out.thumbnail((self.max_dim, self.max_dim), Image.Resampling.LANCZOS)
 
+        target.parent.mkdir(parents=True, exist_ok=True)
+        tmp = target.with_suffix(".tmp.jpg")
+        out.save(tmp, format="JPEG", quality=self.quality, optimize=True)
+        os.replace(tmp, target)
         return target
 
 

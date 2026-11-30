@@ -33,6 +33,15 @@ export function useFacets(filter?: Filter) {
   });
 }
 
+export function useSlices() {
+  return useQuery({
+    queryKey: ["slices"],
+    queryFn: () => api.getSlices(),
+    select: (d) => d.items,
+    staleTime: 30_000,
+  });
+}
+
 export function useOperators() {
   return useQuery({
     queryKey: ["operators"],
@@ -96,6 +105,7 @@ export function useInvalidateAfterMutation() {
     client.invalidateQueries({ queryKey: ["count"] });
     client.invalidateQueries({ queryKey: ["tagCounts"] });
     client.invalidateQueries({ queryKey: ["facets"] });
+    client.invalidateQueries({ queryKey: ["slices"] });
     client.invalidateQueries({ queryKey: ["schema"] });
     client.invalidateQueries({ queryKey: ["embeddingMap"] });
     client.invalidateQueries({ queryKey: ["commits"] });

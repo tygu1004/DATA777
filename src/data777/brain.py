@@ -60,6 +60,15 @@ BUILTIN_OPERATORS: list[dict[str, Any]] = [
             {"name": "seed", "label": "Random Seed", "type": "number", "default": 42},
         ],
     },
+    {
+        "id": "generate_driving_demo",
+        "name": "Generate 3D Autonomous Driving Demo Scene",
+        "category": "3D & Multi-Sensor (Rerun)",
+        "description": "Creates a synchronized 360° LiDAR + 3-Camera + 3D Cuboid sequence viewable in the embedded Rerun 3D viewer.",
+        "params": [
+            {"name": "num_frames", "label": "Timeline Frames", "type": "number", "default": 8},
+        ],
+    },
 ]
 
 
@@ -393,5 +402,12 @@ def run_builtin_operator(
             train_ratio=float(params.get("train_ratio", 0.8)),
             val_ratio=float(params.get("val_ratio", 0.1)),
             seed=int(params.get("seed", 42)),
+        )
+    if operator_id == "generate_driving_demo":
+        from .rerun_bridge import generate_autonomous_driving_demo
+
+        return generate_autonomous_driving_demo(
+            catalog,
+            num_frames=max(1, min(int(params.get("num_frames", 8)), 60)),
         )
     raise KeyError(f"unknown built-in operator {operator_id!r}")

@@ -29,10 +29,22 @@ class Keypoints(BaseModel):
     confidence: float | None = None
 
 
+class Cuboid3D(BaseModel):
+    """3D oriented bounding box for LiDAR / autonomous driving scenes (meters, right-handed)."""
+
+    model_config = ConfigDict(extra="allow")
+    label: str
+    confidence: float | None = None
+    center: tuple[float, float, float]
+    size: tuple[float, float, float]
+    yaw: float = 0.0
+
+
 LABEL_TYPES: dict[str, type[BaseModel]] = {
     "classification": Classification,
     "detection": Detection,
     "keypoints": Keypoints,
+    "cuboid_3d": Cuboid3D,
 }
 
 

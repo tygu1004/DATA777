@@ -10,6 +10,7 @@ from .filters import Filter, NearField, Predicate, Selection, SortSpec, Stage
 from .models import (
     Classification,
     Commit,
+    Cuboid3D,
     Detection,
     FacetBucket,
     FieldDef,
@@ -62,4 +63,5 @@ __all__ = [
     "Classification",
     "Detection",
     "Keypoints",
+    "Cuboid3D",
 ]

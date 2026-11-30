@@ -15,6 +15,7 @@ import {
   useInvalidateAfterMutation,
   useSampleCount,
   useSchema,
+  useSlices,
   useTagCounts,
 } from "./hooks/useSamples";
 import { useSelection } from "./hooks/useSelection";
@@ -22,6 +23,7 @@ import type { Filter, Job, Predicate, Sample, Stage } from "./types";
 
 export default function App() {
   const [activeTags, setActiveTags] = useState<string[]>([]);
+  const [activeSlice, setActiveSlice] = useState<string>("");
   const [predicates, setPredicates] = useState<Predicate[]>([]);
   const [nearSample, setNearSample] = useState<number | null>(null);
   const [minConfidence, setMinConfidence] = useState<number>(0);
@@ -50,6 +52,7 @@ export default function App() {
 
   const { data: fields } = useSchema();
   const { data: tags } = useTagCounts();
+  const { data: slices = [] } = useSlices();
   const embeddingField = useMemo(() => fields?.find((f) => f.kind === "embedding")?.name, [fields]);
 
   const toggleLabelFieldVisibility = useCallback((fieldName: string) => {
@@ -64,6 +67,7 @@ export default function App() {
   const filter = useMemo<Filter | undefined>(() => {
     const stages: Stage[] = [];
     const match: Predicate[] = [];
+    if (activeSlice) match.push({ field: "slice", op: "eq", value: activeSlice });
     if (activeTags.length > 0) match.push({ field: "tags", op: "all", value: activeTags });
     match.push(...predicates);
     if (match.length > 0) stages.push({ type: "match", match });
@@ -72,7 +76,7 @@ export default function App() {
     }
     if (stages.length === 0) return undefined;
     return { stages };
-  }, [activeTags, predicates, nearSample, embeddingField]);
+  }, [activeSlice, activeTags, predicates, nearSample, embeddingField]);
 
   const { data: count = 0 } = useSampleCount(filter);
   const { data: totalCount = 0 } = useSampleCount(undefined);
@@ -218,6 +222,9 @@ export default function App() {
         onOpenOperators={() => setShowOperators(true)}
         showEmbeddings={showEmbeddings}
         onToggleEmbeddings={() => setShowEmbeddings((prev) => !prev)}
+        slices={slices}
+        activeSlice={activeSlice}
+        onSliceChange={setActiveSlice}
       />
 
       {/* Main Content Area */}

@@ -5,6 +5,7 @@
 - **Zero Database Daemons**: Powered by [Lance](https://lancedb.github.io/lance/) (Rust) and [DuckDB](https://duckdb.org/) (C++) over Zero-Copy Apache Arrow. Runs on a local folder or directly on S3-compatible object storage ([RustFS](https://rustfs.com/), AWS S3, R2) with no MongoDB required.
 - **Git-like Dataset Versioning & O(1) Undo**: Every tag batch, bounding box patch, or uniqueness score is tracked against immutable Lance manifest snapshots (`at_commit` reproducible views and instant `Undo`).
 - **WebGPU Virtualized Grid & Facet Explorer**: Smooth browsing with PixiJS v8 WebGPU, live DuckDB sparkline histograms, confidence sliders, `⌘K` Brain operators, and interactive 2D PCA embeddings space.
+- **3D LiDAR & Multi-Sensor Rerun Cockpit**: Native multi-sensor `group_id` + `slice` navigation, Bird's-Eye-View (BEV) LiDAR radar thumbnails, `Cuboid3D` annotations, and an embedded dark-mode [Rerun](https://rerun.io/) WebGPU 3D + synchronized multi-camera timeline inspector.
 - **Zero-Copy Exports & PyTorch Streaming**: Stream curated slices directly from RustFS/S3 into Label Studio, CVAT/COCO, Ultralytics YOLO, Hugging Face `datasets`, or PyTorch `DataLoader` without duplicating media files.
 
 ---

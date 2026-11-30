@@ -214,6 +214,51 @@ def create_app(
         except Exception as exc:
             return _err(500, str(exc))
 
+    @app.get("/api/slices")
+    async def get_slices(at_commit: int | None = Query(default=None)) -> Response:
+        try:
+            items = await asyncio.to_thread(cat.list_slices, at_commit=at_commit)
+            return JSONResponse(content={"items": items})
+        except Exception as exc:
+            return _err(500, str(exc))
+
+    @app.get("/api/groups/{group_id}")
+    async def get_group_samples(group_id: int, at_commit: int | None = Query(default=None)) -> Response:
+        try:
+            items = await asyncio.to_thread(cat.get_group_samples, group_id, at_commit=at_commit)
+            return JSONResponse(
+                content={"items": [s.model_dump(exclude={"scalars"} if not s.scalars else set()) for s in items]}
+            )
+        except Exception as exc:
+            return _err(500, str(exc))
+
+    @app.get("/api/rerun/sample/{sample_id}.rrd")
+    async def get_sample_rerun_rrd(
+        sample_id: int,
+        at_commit: int | None = Query(default=None),
+        min_confidence: float = Query(default=0.0, ge=0.0, le=1.0),
+    ) -> Response:
+        from ..rerun_bridge import build_rerun_rrd_for_sample
+
+        try:
+            rrd_bytes = await asyncio.to_thread(
+                build_rerun_rrd_for_sample,
+                cat,
+                src,
+                sample_id,
+                at_commit=at_commit,
+                min_confidence=min_confidence,
+            )
+            return Response(
+                content=rrd_bytes,
+                media_type="application/octet-stream",
+                headers={"Cache-Control": "no-store"},
+            )
+        except KeyError:
+            return _err(404, f"sample {sample_id} not found")
+        except Exception as exc:
+            return _err(500, str(exc))
+
     # --- Thumbnails & Previews ---
 
     @app.get("/api/thumbnails/{sample_id}")
@@ -479,7 +524,8 @@ def create_app(
         if resolved_webdist.exists():
             candidate = (resolved_webdist / full_path).resolve()
             if full_path and candidate.is_file() and str(candidate).startswith(str(resolved_webdist.resolve())):
-                return FileResponse(candidate)
+                media_type = "application/wasm" if candidate.suffix == ".wasm" else None
+                return FileResponse(candidate, media_type=media_type)
             index_html = resolved_webdist / "index.html"
             if index_html.is_file():
                 return FileResponse(index_html)

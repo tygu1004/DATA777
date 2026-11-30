@@ -9,6 +9,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@rerun-io/web-viewer": "^0.44.0",
     "@tailwindcss/vite": "^4.1.0",
     "@tanstack/react-query": "^5.62.0",
     "@tanstack/react-virtual": "^3.11.0",

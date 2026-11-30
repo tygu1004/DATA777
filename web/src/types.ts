@@ -63,6 +63,11 @@ export interface TagCount {
   count: number;
 }
 
+export interface SliceCount {
+  slice: string;
+  count: number;
+}
+
 export interface FacetBucket {
   value: string;
   count: number;

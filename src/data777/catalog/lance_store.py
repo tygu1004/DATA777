@@ -125,6 +125,18 @@ def field_def_to_arrow(f: FieldDef) -> pa.DataType:
                     ]
                 )
             )
+        if t == "cuboid_3d":
+            return pa.list_(
+                pa.struct(
+                    [
+                        pa.field("label", pa.string()),
+                        pa.field("confidence", pa.float32()),
+                        pa.field("center", pa.list_(pa.float32(), 3)),
+                        pa.field("size", pa.list_(pa.float32(), 3)),
+                        pa.field("yaw", pa.float32()),
+                    ]
+                )
+            )
         raise ValueError(f"unsupported label type {f.type!r}")
 
     if f.kind == "embedding":
@@ -722,6 +734,38 @@ class LanceCatalog:
             return []
         return DuckDBQueryEngine(self).facets(ds, flt or Filter())
 
+    def list_slices(self, at_commit: int | None = None) -> list[dict[str, Any]]:
+        """Returns distinct non-empty multi-sensor slice names and their sample counts."""
+        ds = self.open_lance(at_commit=at_commit)
+        if ds is None or ds.count_rows() == 0:
+            return []
+        con = duckdb.connect()
+        con.register("lance_ds", ds)
+        rows = con.execute(
+            "SELECT slice, COUNT(*) AS cnt FROM lance_ds WHERE slice IS NOT NULL AND slice != '' GROUP BY slice ORDER BY slice ASC"
+        ).fetchall()
+        return [{"slice": str(r[0]), "count": int(r[1])} for r in rows]
+
+    def get_sample(self, sample_id: int, at_commit: int | None = None) -> Sample:
+        from ..filters import Predicate, Stage
+
+        flt = Filter(stages=[Stage(type="match", match=[Predicate(field="id", op="eq", value=int(sample_id))])])
+        res = self.list_samples(flt, offset=0, limit=1, at_commit=at_commit)
+        if not res.items:
+            raise KeyError(f"sample {sample_id} not found")
+        return res.items[0]
+
+    def get_group_samples(self, group_id: int, at_commit: int | None = None) -> list[Sample]:
+        from ..filters import Predicate, SortSpec, Stage
+
+        flt = Filter(
+            stages=[
+                Stage(type="match", match=[Predicate(field="group_id", op="eq", value=int(group_id))]),
+                Stage(type="sort", sort=SortSpec(field="t", dir="asc")),
+            ]
+        )
+        return self.list_samples(flt, offset=0, limit=1000, at_commit=at_commit).items
+
 
 def _normalize_label_list(cf: FieldDef, raw_val: Any) -> list[dict[str, Any]] | None:
     if raw_val is None:
@@ -756,6 +800,20 @@ def _normalize_label_list(cf: FieldDef, raw_val: Any) -> list[dict[str, Any]] | 
                     "label": str(d["label"]),
                     "confidence": float(d["confidence"]) if d.get("confidence") is not None else None,
                     "points": pts,
+                }
+            )
+        elif ltype == "cuboid_3d":
+            center = [float(x) for x in d["center"]]
+            size = [float(x) for x in d["size"]]
+            if len(center) != 3 or len(size) != 3:
+                raise ValueError("cuboid_3d requires 3D center [x,y,z] and size [l,w,h]")
+            out.append(
+                {
+                    "label": str(d["label"]),
+                    "confidence": float(d["confidence"]) if d.get("confidence") is not None else None,
+                    "center": center,
+                    "size": size,
+                    "yaw": float(d.get("yaw", 0.0)),
                 }
             )
     return out

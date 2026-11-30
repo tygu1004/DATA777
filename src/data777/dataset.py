@@ -209,6 +209,11 @@ class Dataset(DatasetView):
             self.catalog, field=field, flt=self.filter, at_commit=self.at_commit
         )
 
+    def generate_driving_demo(self, num_frames: int = 8) -> dict[str, Any]:
+        from .rerun_bridge import generate_autonomous_driving_demo
+
+        return generate_autonomous_driving_demo(self.catalog, num_frames=num_frames)
+
     @classmethod
     def from_dir(cls, images_dir: str | Path, data_dir: str | Path = "./devdata") -> "Dataset":
         ds = cls(data_dir=data_dir)
